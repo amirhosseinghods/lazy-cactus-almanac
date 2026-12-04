@@ -123,3 +123,32 @@ type WiFiStatusResponse struct {
 	TxPower         string `json:"txPower,omitempty"`
 	APAddress       string `json:"apAddress,omitempty"`
 }
+
+// LoginBypassDevice is a device that skips the Wi-Fi login page.
+type LoginBypassDevice struct {
+	ID         string `json:"id" example:"*1"`
+	MACAddress string `json:"macAddress" example:"C8:4A:A0:05:2B:A1"`
+	Name       string `json:"name" example:"PS5"`
+	// Route is home (follow the internet mode), vpn or direct.
+	Route string `json:"route" example:"home"`
+}
+
+// LoginBypassResponse lists the devices that skip the Wi-Fi login page.
+type LoginBypassResponse struct {
+	// LoginPage is false when the router has no hotspot (login page) at all.
+	LoginPage bool                `json:"loginPage"`
+	Devices   []LoginBypassDevice `json:"devices"`
+}
+
+// AddLoginBypassRequest lets a device skip the Wi-Fi login page.
+type AddLoginBypassRequest struct {
+	MACAddress string `json:"macAddress" example:"C8:4A:A0:05:2B:A1"`
+	Name       string `json:"name" example:"PS5"`
+	// Route is home (the default), vpn or direct.
+	Route string `json:"route,omitempty" example:"direct"`
+}
+
+// SetLoginBypassRouteRequest picks how a device goes out: home, vpn or direct.
+type SetLoginBypassRouteRequest struct {
+	Route string `json:"route" example:"direct"`
+}

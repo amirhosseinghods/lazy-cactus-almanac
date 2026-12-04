@@ -260,14 +260,9 @@ func ensureSitesRule(client *routeros.Client, r siteRoute) error {
 	if err != nil {
 		return err
 	}
-	placeBefore := ""
-	for _, m := range rules {
-		if m.Comment == r.comment {
-			return nil
-		}
-		if placeBefore == "" && m.Chain == "prerouting" && m.Action == "mark-routing" {
-			placeBefore = m.ID
-		}
+	placeBefore, exists := sitesRulePlace(rules, r)
+	if exists {
+		return nil
 	}
 	mark := r.mark
 	if r.name == routeVPN {
@@ -448,4 +443,27 @@ func HandleRemoveForeignSite(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusInternalServerError, "Failed to list foreign-link sites", err)
 	}
 	return common.SuccessResponse(c, http.StatusOK, "Site removed", sites)
+}
+
+// sitesRulePlace says whether the route's rule exists, and which rule to add
+// it before: the first routing mark that is not a device's, so the list wins
+// over the VPN, split and domestic rules. Both lists go after "all direct",
+// and Starlink sites after "all through the VPN", which override them; ""
+// means add at the end.
+func sitesRulePlace(rules []routeros.MangleRule, r siteRoute) (string, bool) {
+	from := 0
+	for i, m := range rules {
+		if m.Comment == r.comment {
+			return "", true
+		}
+		if m.Comment == allDirectComment || (r.name == routeStarlink && m.Comment == allViaVPNComment) {
+			from = i + 1
+		}
+	}
+	for _, m := range rules[from:] {
+		if m.Chain == "prerouting" && m.Action == "mark-routing" && !firewall.IsDeviceRoute(m.Comment) {
+			return m.ID, false
+		}
+	}
+	return "", false
 }

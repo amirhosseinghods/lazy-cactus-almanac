@@ -492,6 +492,32 @@ export async function setVPNBypass(
   });
 }
 
+/** How the home network goes out: the normal lists, all through the VPN, or all straight out Starlink. */
+export type InternetMode = 'split' | 'vpn' | 'direct';
+
+export async function fetchInternetMode(
+  creds: SystemCredentials,
+  signal?: AbortSignal,
+): Promise<{ mode: InternetMode }> {
+  return apiRequest<{ mode: InternetMode }>('/api/route/internet-mode', {
+    method: 'GET',
+    headers: authHeaders(creds),
+    cache: 'no-store',
+    signal,
+  });
+}
+
+export async function setInternetMode(
+  creds: SystemCredentials,
+  mode: InternetMode,
+): Promise<{ mode: InternetMode }> {
+  return apiRequest<{ mode: InternetMode }>('/api/route/internet-mode', {
+    method: 'PUT',
+    headers: { ...authHeaders(creds), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode }),
+  });
+}
+
 export interface ForeignSite {
   id: string;
   /** Domain, IPv4 address or range. */

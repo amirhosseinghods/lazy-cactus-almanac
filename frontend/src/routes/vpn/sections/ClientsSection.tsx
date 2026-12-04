@@ -42,7 +42,8 @@ import { PAGE_SIZE } from '../utils';
 import { summarizeWireguardImport } from '../wgClientSummary';
 import { ClientsTable } from './ClientsTable';
 import { SectionHeader } from './SectionHeader';
-import { VpnBypassCard } from './VpnBypassCard';
+import { InternetModeCard } from './InternetModeCard';
+import { LoginBypassCard } from './LoginBypassCard';
 import { ForeignSitesCard } from './ForeignSitesCard';
 import { SplitPrivacyCard } from './SplitPrivacyCard';
 
@@ -396,11 +397,8 @@ export function ClientsSection({
 
   return (
     <Stack>
-      <VpnBypassCard
-        creds={creds}
-        onChanged={onChanged}
-        labelFor={(name) => clients.find((c) => c.name === name)?.comment || name}
-      />
+      <InternetModeCard creds={creds} />
+      <LoginBypassCard creds={creds} />
       <ForeignSitesCard creds={creds} />
       <SplitPrivacyCard creds={creds} />
       <Card>

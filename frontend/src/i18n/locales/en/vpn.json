@@ -547,20 +547,6 @@
     "selectFailed": "Failed to switch server",
     "selectNeedsRefresh": "Press Refresh now once to enable picking servers by hand. Traffic and DNS never leave outside the tunnel, and IPv6 is blocked."
   },
-  "bypass": {
-    "title": "Emergency: internet without VPN",
-    "description": "When the VPN is slow or down, send VPN traffic straight out the Starlink link. Iranian sites keep using the domestic link.",
-    "toggle": "Use Starlink directly, without VPN",
-    "activeBadge": "VPN is off",
-    "restoreTo": "Turning this off goes back to {{name}}.",
-    "restoreUnknown": "Turning this off needs a VPN client chosen as the gateway.",
-    "confirmTitle": "Turn off the VPN?",
-    "confirmDescription": "Traffic that normally goes through the VPN will leave directly over Starlink with its real IP address until you turn this off.",
-    "confirm": "Use Starlink directly",
-    "enabledToast": "VPN bypassed: traffic now goes directly over Starlink",
-    "disabledToast": "VPN restored",
-    "failed": "Failed to change the VPN bypass"
-  },
   "privacy": {
     "title": "Split routing and DNS privacy",
     "description": "Keep DNS lookups from leaking through the domestic link, and keep the list of Iranian addresses that Split networks send over the domestic modem up to date.",
@@ -604,6 +590,61 @@
       "down": "Down",
       "allDown": "None of the ticked VPNs is up, so Iranian sites are blocked.",
       "failed": "Failed to update the VPNs for Iranian sites"
+    }
+  },
+  "mode": {
+    "title": "How the home network reaches the internet",
+    "description": "Applies to every device on the home (Split) network. Open connections drop for a few seconds when you switch.",
+    "split": {
+      "label": "Normal",
+      "description": "Foreign sites through the VPN. Iranian sites are blocked, except the ones on your Iranian sites list, which open through the VPN. Sites on your Starlink list go direct."
+    },
+    "vpn": {
+      "label": "Everything through the VPN (Iranian sites open too)",
+      "description": "Every site, Iranian and foreign, on a list or not, goes through the VPN and opens. Switch back to Normal when you are done. If the VPN drops, the internet stops too, so nothing leaves over Starlink."
+    },
+    "direct": {
+      "label": "No VPN (straight out Starlink)",
+      "description": "Every site, Iranian and foreign, connects without the VPN, with Starlink's real IP."
+    },
+    "toast": {
+      "split": "Back to normal",
+      "vpn": "All internet now goes through the VPN",
+      "direct": "Internet without VPN, straight out Starlink"
+    },
+    "failed": "Could not change the internet mode",
+    "tryAgain": "The router did not answer or returned an error. Try again in a few seconds.",
+    "confirmTitle": "Turn the VPN off?",
+    "confirmDescription": "While this mode is on, every site, Iranian ones too, goes straight out Starlink with its real IP.",
+    "confirm": "Go straight out Starlink"
+  },
+  "loginBypass": {
+    "title": "Devices without the login page",
+    "description": "These devices go online without the Wi-Fi login page (login.wifi): game consoles, TVs, printers.",
+    "noLoginPage": "This router has no Wi-Fi login page turned on, so the list has no effect until it is.",
+    "empty": "No devices yet.",
+    "unnamed": "Unnamed",
+    "online": "Online",
+    "offline": "Offline",
+    "remove": "Remove",
+    "addTitle": "Add a device",
+    "pick": "Pick from devices on the network",
+    "mac": "MAC address",
+    "name": "Device name",
+    "namePlaceholder": "Name, e.g. PlayStation",
+    "add": "Add",
+    "added": "{{name}} no longer needs the login page",
+    "removed": "{{name}} must use the login page again",
+    "failed": "Could not update the list",
+    "badMac": "That MAC address is not valid. It looks like AA:BB:CC:DD:EE:FF",
+    "tryAgain": "The router did not answer or returned an error. Try again in a few seconds.",
+    "route": {
+      "label": "Internet route",
+      "home": "Same as home",
+      "vpn": "Always through the VPN",
+      "direct": "Always straight out Starlink",
+      "changed": "{{name}} now uses a new route",
+      "hint": "Each device's route is separate from the home internet mode: \"Always through the VPN\" or \"Always straight out Starlink\" covers every site on that device, Iranian ones too."
     }
   }
 }

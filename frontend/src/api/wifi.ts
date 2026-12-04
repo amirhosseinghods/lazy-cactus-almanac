@@ -234,3 +234,65 @@ export async function deleteVirtualWifiInterface(
     signal,
   });
 }
+
+/** home follows the home network's internet mode; vpn and direct send all of the device's traffic one way. */
+export type DeviceRoute = 'home' | 'vpn' | 'direct';
+
+export interface LoginBypassDevice {
+  id: string;
+  macAddress: string;
+  name: string;
+  route: DeviceRoute;
+}
+
+export interface LoginBypassState {
+  /** False when the router has no Wi-Fi login page (hotspot) at all. */
+  loginPage: boolean;
+  devices: LoginBypassDevice[];
+}
+
+export async function fetchLoginBypass(
+  creds: WifiCredentials,
+  signal?: AbortSignal,
+): Promise<LoginBypassState> {
+  return apiRequest<LoginBypassState>('/api/wifi/login-bypass', {
+    method: 'GET',
+    headers: authHeaders(creds),
+    cache: 'no-store',
+    signal,
+  });
+}
+
+export async function addLoginBypass(
+  creds: WifiCredentials,
+  macAddress: string,
+  name: string,
+): Promise<LoginBypassState> {
+  return apiRequest<LoginBypassState>('/api/wifi/login-bypass', {
+    method: 'POST',
+    headers: { ...authHeaders(creds), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ macAddress, name }),
+  });
+}
+
+export async function removeLoginBypass(
+  creds: WifiCredentials,
+  id: string,
+): Promise<LoginBypassState> {
+  return apiRequest<LoginBypassState>(`/api/wifi/login-bypass/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: authHeaders(creds),
+  });
+}
+
+export async function setLoginBypassRoute(
+  creds: WifiCredentials,
+  id: string,
+  route: DeviceRoute,
+): Promise<LoginBypassState> {
+  return apiRequest<LoginBypassState>(`/api/wifi/login-bypass/${encodeURIComponent(id)}/route`, {
+    method: 'PUT',
+    headers: { ...authHeaders(creds), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ route }),
+  });
+}

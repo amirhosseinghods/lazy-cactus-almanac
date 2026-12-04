@@ -46,3 +46,13 @@ type IranSiteVPNResponse struct {
 type SetIranSiteVPNsRequest struct {
 	Clients []string `json:"clients" example:"edmund-arden-l2tp-client"`
 }
+
+// SetInternetModeRequest picks how the home network goes out: split, vpn or direct.
+type SetInternetModeRequest struct {
+	Mode string `json:"mode" example:"vpn"`
+}
+
+// InternetModeResponse says how the home network goes out: split, vpn or direct.
+type InternetModeResponse struct {
+	Mode string `json:"mode" example:"split"`
+}
