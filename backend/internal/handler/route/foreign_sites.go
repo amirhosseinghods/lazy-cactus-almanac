@@ -247,13 +247,19 @@ func addWildcardRule(client *routeros.Client, r siteRoute, pattern string) error
 	if fwds, err := client.FindDNSForwarders(routeros.DNSForwarderFilter{Name: forwarder}); err == nil && len(fwds) > 0 {
 		forwardTo = forwarder
 	}
-	_, err := client.Add("/ip/dns/static",
+	args := []string{
 		"=type=FWD",
-		"=regexp="+wildcardRegexp(pattern),
-		"=forward-to="+forwardTo,
-		"=address-list="+r.list,
-		"=comment="+r.comment+": "+pattern,
-	)
+		"=regexp=" + wildcardRegexp(pattern),
+		"=forward-to=" + forwardTo,
+		"=address-list=" + r.list,
+		"=comment=" + r.comment + ": " + pattern,
+	}
+	// RouterOS uses the first match, so a .ir site must come before the
+	// catch-all .ir rule, or its IPs never reach the list.
+	if catchAll, err := client.GetAll("/ip/dns/static", "?=comment="+iranDNSComment); err == nil && len(catchAll) > 0 {
+		args = append(args, "=place-before="+catchAll[0][".id"])
+	}
+	_, err := client.Add("/ip/dns/static", args...)
 	if err != nil {
 		return fmt.Errorf("RouterOS 7.6 or newer is needed for wildcard sites: %w", err)
 	}
