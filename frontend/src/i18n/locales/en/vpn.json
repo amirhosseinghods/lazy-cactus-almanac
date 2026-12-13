@@ -446,7 +446,10 @@
       "subscription": "Subscription URL",
       "subscriptionHint": "The panel downloads the server list, keeps up to 20 servers and switches to the fastest one automatically.",
       "subscriptionInvalid": "Enter an http:// or https:// URL.",
-      "subscriptionNote": "The server list is refreshed every 12 hours. The subscription is downloaded over the router's foreign link, so your subscription provider sees that link's IP address. Traffic and DNS only ever leave through the tunnel; if every server is down, traffic stops instead of leaking."
+      "subscriptionNote": "The server list is refreshed every 12 hours. The subscription is downloaded over the router's foreign link, so your subscription provider sees that link's IP address. Traffic and DNS only ever leave through the tunnel; if every server is down, traffic stops instead of leaking.",
+      "viaVpn": "Connect through the main VPN (chained)",
+      "viaVpnHint": "This client reaches its server through the foreign VPN, and its subscription is downloaded the same way, so neither sees the Starlink IP. While the main VPN is down this client is down too. Turn it on for an Iranian VPN. This client cannot be made the home's main VPN.",
+      "subscriptionNoteViaVpn": "The server list is refreshed every 12 hours through the main VPN. Traffic and DNS leave only through the tunnel; if every server is down, traffic stops instead of leaking."
     }
   },
   "addServer": {
@@ -601,21 +604,21 @@
     },
     "vpn": {
       "label": "Everything through the VPN (Iranian sites open too)",
-      "description": "Every site, Iranian and foreign, on a list or not, goes through the VPN and opens. Switch back to Normal when you are done. If the VPN drops, the internet stops too, so nothing leaves over Starlink."
+      "description": "Every site, Iranian and foreign, on a list or not, opens through the VPN; Iranian sites through the VPNs you ticked for them. Switch back to Normal when you are done. If the VPN drops, the internet stops too, so nothing leaves over Starlink."
     },
     "direct": {
-      "label": "No VPN (straight out Starlink)",
-      "description": "Every site, Iranian and foreign, connects without the VPN, with Starlink's real IP."
+      "label": "Foreign sites without VPN (straight out Starlink)",
+      "description": "Foreign sites connect without the VPN, with Starlink's real IP. Iranian sites never go direct: they open through the VPNs you ticked for them (the main VPN if none is ticked)."
     },
     "toast": {
       "split": "Back to normal",
       "vpn": "All internet now goes through the VPN",
-      "direct": "Internet without VPN, straight out Starlink"
+      "direct": "Foreign sites without VPN, straight out Starlink"
     },
     "failed": "Could not change the internet mode",
     "tryAgain": "The router did not answer or returned an error. Try again in a few seconds.",
     "confirmTitle": "Turn the VPN off?",
-    "confirmDescription": "While this mode is on, every site, Iranian ones too, goes straight out Starlink with its real IP.",
+    "confirmDescription": "While this mode is on, foreign sites go straight out Starlink with its real IP. Iranian sites still go through the VPN.",
     "confirm": "Go straight out Starlink"
   },
   "loginBypass": {
@@ -644,7 +647,7 @@
       "vpn": "Always through the VPN",
       "direct": "Always straight out Starlink",
       "changed": "{{name}} now uses a new route",
-      "hint": "Each device's route is separate from the home internet mode: \"Always through the VPN\" or \"Always straight out Starlink\" covers every site on that device, Iranian ones too."
+      "hint": "Each device's route is separate from the home internet mode and covers that device's foreign sites. Iranian sites never go straight out Starlink: wherever they are allowed, they go through the VPNs you ticked for them (the main VPN if none is ticked)."
     }
   }
 }

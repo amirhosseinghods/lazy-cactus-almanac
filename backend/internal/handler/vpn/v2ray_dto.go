@@ -11,6 +11,9 @@ type AddV2RayClientRequest struct {
 	Subscription string `json:"subscription,omitempty" example:"https://sub.example.com/api/v1/client/subscribe?token=..."`
 	Comment      string `json:"comment,omitempty" example:"Germany"`
 	Disabled     *bool  `json:"disabled" example:"false"`
+	// ViaVPN chains the client behind the main VPN: it reaches its server,
+	// and the panel its subscription, through the VPN instead of Starlink.
+	ViaVPN bool `json:"viaVpn" example:"true"`
 }
 
 // V2RayClientTaskStatus reports the progress of a V2Ray client creation.

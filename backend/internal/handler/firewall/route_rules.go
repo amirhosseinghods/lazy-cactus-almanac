@@ -3,6 +3,7 @@ package firewall
 import (
 	"strings"
 
+	"nasnet-panel/internal/handler/plugin"
 	"nasnet-panel/pkg/routeros"
 )
 
@@ -16,7 +17,67 @@ const (
 	// VPNOutList and ForeignOutList are the interface lists of the VPN and Starlink uplinks.
 	VPNOutList     = "VPN-WAN"
 	ForeignOutList = "Foreign-WAN"
+	// IranVPNTable is the routing table of the VPNs ticked for Iranian sites.
+	IranVPNTable = "to-Iran-VPN"
+	// IranSitesSuffix ends the comment of the rule that, next to a mode or
+	// device rule, sends Iranian IPs the way chosen for Iranian sites.
+	IranSitesSuffix = " (Iranian sites)"
+	manglePath      = "/ip/firewall/mangle"
 )
+
+// IranSitesOut are the only ways Iranian IPs may leave: VPN tunnels and the
+// V2Ray containers. Never Starlink, so its IP never reaches an Iranian server.
+var IranSitesOut = []string{"=out-interface-list=" + VPNOutList, "=out-interface=" + plugin.ContainersBridge}
+
+// IranSitesMark is the table Iranian sites go through: the ticked VPNs, or
+// the main VPN when none is ticked.
+func IranSitesMark(client *routeros.Client) string {
+	routes, err := client.GetAll("/ip/route", "?=routing-table="+IranVPNTable, "?=dst-address=0.0.0.0/0")
+	if err == nil {
+		for _, r := range routes {
+			if r["dynamic"] != "true" && r["blackhole"] != "true" && r["gateway"] != "" {
+				return IranVPNTable
+			}
+		}
+	}
+	return "to-VPN"
+}
+
+// AddRouteRules sends traffic matching match to mark, except its Iranian IPs,
+// which a rule just ahead sends the way chosen for Iranian sites. Both go
+// before the rule with ID before ("" adds them at the end).
+func AddRouteRules(client *routeros.Client, comment string, match []string, mark, before string) error {
+	rule := func(comment, mark, before string, extra ...string) []string {
+		args := append([]string{"=chain=prerouting", "=action=mark-routing", "=new-routing-mark=" + mark,
+			"=passthrough=no", "=comment=" + comment}, match...)
+		if before != "" {
+			args = append(args, "=place-before="+before)
+		}
+		return append(args, extra...)
+	}
+	id, err := client.Add(manglePath, rule(comment, mark, before)...)
+	if err != nil {
+		return err
+	}
+	_, err = client.Add(manglePath, rule(comment+IranSitesSuffix, IranSitesMark(client), id, "=dst-address-list="+DomesticAddressList)...)
+	return err
+}
+
+// SetIranSitesMark points every mode and device rule for Iranian IPs at mark.
+func SetIranSitesMark(client *routeros.Client, mark string) error {
+	rules, err := client.GetAll(manglePath, "?=dst-address-list="+DomesticAddressList)
+	if err != nil {
+		return err
+	}
+	for _, r := range rules {
+		if strings.HasSuffix(r["comment"], IranSitesSuffix) && r["new-routing-mark"] != mark {
+			if _, err := client.Set(manglePath, "=.id="+r[".id"], "=new-routing-mark="+mark); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
 
 // IsDeviceRoute reports whether a rule comment belongs to a device's route.
 func IsDeviceRoute(comment string) bool {
@@ -54,16 +115,19 @@ func AllowDomesticOut(client *routeros.Client, comment string, match, outs []str
 	return nil
 }
 
-// RemoveByComment removes every mangle and filter rule with this comment.
+// RemoveByComment removes every mangle and filter rule with this comment,
+// with its Iranian sites rule.
 func RemoveByComment(client *routeros.Client, comment string) error {
-	for _, path := range []string{"/ip/firewall/mangle", "/ip/firewall/filter"} {
-		rules, err := client.GetAll(path, "?=comment="+comment)
-		if err != nil {
-			return err
-		}
-		for _, r := range rules {
-			if _, err := client.Remove(path, "=.id="+r[".id"]); err != nil {
+	for _, cm := range []string{comment, comment + IranSitesSuffix} {
+		for _, path := range []string{manglePath, "/ip/firewall/filter"} {
+			rules, err := client.GetAll(path, "?=comment="+cm)
+			if err != nil {
 				return err
+			}
+			for _, r := range rules {
+				if _, err := client.Remove(path, "=.id="+r[".id"]); err != nil {
+					return err
+				}
 			}
 		}
 	}

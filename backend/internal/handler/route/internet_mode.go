@@ -7,7 +7,6 @@ import (
 
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/internal/handler/firewall"
-	"nasnet-panel/internal/handler/plugin"
 	"nasnet-panel/pkg/routeros"
 
 	"github.com/labstack/echo/v4"
@@ -16,12 +15,14 @@ import (
 // The internet mode says how the home (Split) network goes out:
 //   - split: the normal lists. Foreign sites through the VPN, Iranian sites
 //     blocked except those on the hand-added list, which go through a VPN.
-//   - vpn: every site, Iranian and foreign, through the main VPN (to-VPN).
-//     One mangle rule, just after the hand-added Iranian sites rule so those
-//     keep their chosen VPNs. Iranian IPs may leave only out VPN interfaces,
-//     so with the VPN down nothing leaks out Starlink: to-VPN's blackhole holds it.
-//   - direct: every site, Iranian and foreign, straight out Starlink (to-Foreign)
-//     with its real IP, ahead of every list.
+//   - vpn: every foreign site through the main VPN (to-VPN), just after the
+//     hand-added Iranian sites rule so those keep their chosen VPNs.
+//   - direct: every foreign site straight out Starlink (to-Foreign) with its
+//     real IP, ahead of every list.
+//
+// In both, Iranian sites go the way chosen for them (the ticked VPNs, else the
+// main VPN) and may leave only out VPN interfaces, so with the VPN down they
+// stay blocked and Starlink's IP never reaches an Iranian server.
 //
 // Devices with their own route (wifi package) sit ahead of all of these.
 const (
@@ -73,8 +74,9 @@ func internetMode(client *routeros.Client) (string, error) {
 // HandleSetInternetMode sets how the home network goes out
 // @Summary Set Internet Mode
 // @Description split: the normal lists (Iranian sites blocked except the hand-added ones).
-// @Description vpn: every site, Iranian and foreign, through the main VPN; blocked while it is down.
-// @Description direct: every site, Iranian and foreign, straight out Starlink with its real IP.
+// @Description vpn: every site through the VPN; blocked while it is down.
+// @Description direct: foreign sites straight out Starlink with its real IP.
+// @Description In vpn and direct, Iranian sites go through the VPNs ticked for them (else the main VPN), never Starlink.
 // @Tags Route
 // @Security BasicAuth
 // @Param X-RouterOS-Host header string true "RouterOS host address"
@@ -117,13 +119,18 @@ func clearInternetMode(client *routeros.Client) error {
 	if err := firewall.RemoveByComment(client, allDirectComment); err != nil {
 		return err
 	}
-	return setIranDNS(client, "Domestic")
+	return setIranDNS(client, iranDNSForwarder)
 }
 
 // iranDNSComment marks the setup's forwarder that sends .ir names to the
-// domestic DNS. Without the domestic link that server is unreachable, so in
-// the vpn and direct modes .ir names are asked the same way as the traffic goes.
-const iranDNSComment = "Forward .ir TLD queries via domestic DNS"
+// domestic DNS. This home has no domestic link, so that server is
+// unreachable; .ir names are asked through the VPN instead, in every mode,
+// so the lookups never leave out Starlink.
+// shortcut: assumes no domestic link; point it back at "Domestic" if one is added.
+const (
+	iranDNSComment   = "Forward .ir TLD queries via domestic DNS"
+	iranDNSForwarder = "VPN"
+)
 
 func setIranDNS(client *routeros.Client, forwarder string) error {
 	entries, err := client.GetAll("/ip/dns/static", "?=comment="+iranDNSComment)
@@ -142,30 +149,23 @@ func setIranDNS(client *routeros.Client, forwarder string) error {
 }
 
 func addInternetMode(client *routeros.Client, mode string) error {
-	comment, mark, dns := allViaVPNComment, "to-VPN", "VPN"
-	outs := []string{"=out-interface-list=" + firewall.VPNOutList, "=out-interface=" + plugin.ContainersBridge}
+	comment, mark := allViaVPNComment, "to-VPN"
 	if mode == modeDirect {
-		comment, mark, dns = allDirectComment, "to-Foreign", "Foreign"
-		outs = []string{"=out-interface-list=" + firewall.ForeignOutList}
+		comment, mark = allDirectComment, "to-Foreign"
 	}
-	if err := setIranDNS(client, dns); err != nil {
+	if err := setIranDNS(client, iranDNSForwarder); err != nil {
 		return err
 	}
-	// Filter accepts first, so the mangle rule never sends Iranian sites at a drop.
-	if err := firewall.AllowDomesticOut(client, comment, []string{"=src-address-list=" + splitLANList}, outs); err != nil {
+	match := []string{"=src-address-list=" + splitLANList}
+	// Filter accepts first, so the mangle rules never send Iranian sites at a drop.
+	if err := firewall.AllowDomesticOut(client, comment, match, firewall.IranSitesOut); err != nil {
 		return err
 	}
 	rules, err := client.GetAll(manglePath)
 	if err != nil {
 		return err
 	}
-	args := []string{"=chain=prerouting", "=action=mark-routing", "=new-routing-mark=" + mark, "=passthrough=no",
-		"=src-address-list=" + splitLANList, "=comment=" + comment}
-	if before := internetModePlace(rules, mode); before != "" {
-		args = append(args, "=place-before="+before)
-	}
-	_, err = client.Add(manglePath, args...)
-	return err
+	return firewall.AddRouteRules(client, comment, match, mark, internetModePlace(rules, mode))
 }
 
 // internetModePlace picks the rule to insert before. "vpn" goes right after

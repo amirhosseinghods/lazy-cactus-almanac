@@ -81,6 +81,10 @@ func HandleUpdateForeignGateway(c echo.Context) error {
 		return common.ErrorResponse(c, http.StatusBadRequest, "Gateway is required", nil)
 	}
 
+	if vpn.IsChainedV2Ray(client, req.Gateway) {
+		return common.ErrorResponse(c, http.StatusBadRequest, "A client chained behind the main VPN cannot be the main VPN", nil)
+	}
+
 	gateway, err := vpn.ResolveV2RayGateway(client, req.Gateway)
 	if err != nil {
 		return common.ErrorResponse(c, http.StatusBadRequest, "Invalid gateway", err)

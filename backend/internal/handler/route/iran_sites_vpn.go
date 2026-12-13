@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"nasnet-panel/internal/handler/common"
+	"nasnet-panel/internal/handler/firewall"
 	"nasnet-panel/internal/handler/vpn"
 	"nasnet-panel/pkg/routeros"
 
@@ -22,7 +23,7 @@ import (
 // keeps the sites blocked when none is up. With nothing ticked, the sites
 // follow the main VPN gateway (to-VPN) as before.
 const (
-	iranVPNTable            = "to-Iran-VPN"
+	iranVPNTable            = firewall.IranVPNTable
 	iranVPNRouteComment     = "Iranian sites via VPN: "
 	iranVPNBlackholeComment = "Iranian sites blocked when no chosen VPN is up"
 	iranVPNBlackholeDist    = "99"
@@ -49,10 +50,10 @@ func iranVPNRoutes(client *routeros.Client) ([]map[string]string, error) {
 	return out, nil
 }
 
-// isBlackhole reports a blackhole route; the API does not always send the
-// blackhole flag, but a blackhole is the only default route with no gateway.
+// isBlackhole reports the table's blackhole route. A route of a deleted VPN
+// client also has no gateway, so the comment tells them apart.
 func isBlackhole(r map[string]string) bool {
-	return r["blackhole"] == "true" || r["gateway"] == ""
+	return r["blackhole"] == "true" || r["comment"] == iranVPNBlackholeComment
 }
 
 // routeGateway strips the "%" an interface-only gateway may carry.
@@ -61,12 +62,7 @@ func routeGateway(r map[string]string) string {
 }
 
 // vpnSitesMark is the routing table the VPN sites rule should point at.
-func vpnSitesMark(client *routeros.Client) string {
-	if routes, err := iranVPNRoutes(client); err == nil && len(routes) > 0 {
-		return iranVPNTable
-	}
-	return "to-VPN"
-}
+func vpnSitesMark(client *routeros.Client) string { return firewall.IranSitesMark(client) }
 
 // HandleListIranSiteVPNs lists the VPN clients Iranian sites may use
 // @Summary List VPNs for Iranian Sites
@@ -218,5 +214,5 @@ func applyIranSiteVPNs(client *routeros.Client, names, gateways []string) error 
 			return err
 		}
 	}
-	return nil
+	return firewall.SetIranSitesMark(client, mark)
 }

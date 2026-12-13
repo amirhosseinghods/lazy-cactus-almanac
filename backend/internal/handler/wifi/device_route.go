@@ -3,20 +3,21 @@ package wifi
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"nasnet-panel/internal/handler/common"
 	"nasnet-panel/internal/handler/firewall"
-	"nasnet-panel/internal/handler/plugin"
 	"nasnet-panel/pkg/routeros"
 
 	"github.com/labstack/echo/v4"
 )
 
 // A device on the login bypass list can have its own route, ahead of the
-// home network's internet mode: "home" follows the mode, "vpn" sends all its
-// traffic (Iranian sites too) through the main VPN, "direct" sends all of it
-// straight out Starlink. A mangle rule picks the route by the device's MAC
-// address, and filter accepts let its Iranian traffic out that way only.
+// home network's internet mode: "home" follows the mode, "vpn" sends its
+// foreign traffic through the main VPN, "direct" straight out Starlink. Its
+// Iranian traffic always goes the way chosen for Iranian sites, out VPN
+// interfaces only, never Starlink. Mangle rules pick the route by the
+// device's MAC address.
 const (
 	routeHome   = "home"
 	routeVPN    = "vpn"
@@ -34,7 +35,7 @@ func deviceRoutes(client *routeros.Client) (map[string]string, error) {
 	}
 	routes := map[string]string{}
 	for _, r := range rules {
-		if !firewall.IsDeviceRoute(r["comment"]) {
+		if !firewall.IsDeviceRoute(r["comment"]) || strings.HasSuffix(r["comment"], firewall.IranSitesSuffix) {
 			continue
 		}
 		routes[r["comment"]] = routeVPN
@@ -51,11 +52,12 @@ func setDeviceRoute(client *routeros.Client, mac, route string) error {
 	if err := firewall.RemoveByComment(client, comment); err != nil || route == routeHome {
 		return err
 	}
-	mark, outs := "to-VPN", []string{"=out-interface-list=" + firewall.VPNOutList, "=out-interface=" + plugin.ContainersBridge}
+	mark := "to-VPN"
 	if route == routeDirect {
-		mark, outs = "to-Foreign", []string{"=out-interface-list=" + firewall.ForeignOutList}
+		mark = "to-Foreign"
 	}
-	if err := firewall.AllowDomesticOut(client, comment, []string{"=src-mac-address=" + mac}, outs); err != nil {
+	match := []string{"=src-mac-address=" + mac}
+	if err := firewall.AllowDomesticOut(client, comment, match, firewall.IranSitesOut); err != nil {
 		_ = firewall.RemoveByComment(client, comment)
 		return err
 	}
@@ -64,12 +66,7 @@ func setDeviceRoute(client *routeros.Client, mac, route string) error {
 		_ = firewall.RemoveByComment(client, comment)
 		return err
 	}
-	args := []string{"=chain=prerouting", "=action=mark-routing", "=new-routing-mark=" + mark, "=passthrough=no",
-		"=src-mac-address=" + mac, "=comment=" + comment}
-	if before := deviceRoutePlace(rules); before != "" {
-		args = append(args, "=place-before="+before)
-	}
-	if _, err := client.Add(manglePath, args...); err != nil {
+	if err := firewall.AddRouteRules(client, comment, match, mark, deviceRoutePlace(rules)); err != nil {
 		_ = firewall.RemoveByComment(client, comment)
 		return err
 	}
@@ -93,8 +90,9 @@ func validRoute(route string) bool {
 
 // HandleSetLoginBypassRoute picks how one device on the list goes out
 // @Summary Set Login Bypass Device Route
-// @Description home follows the home network's internet mode; vpn sends all of the device's
-// @Description traffic through the main VPN; direct sends all of it straight out Starlink.
+// @Description home follows the home network's internet mode; vpn sends the device's foreign
+// @Description traffic through the main VPN; direct straight out Starlink. Iranian sites always
+// @Description go the way chosen for them, never out Starlink.
 // @Tags WiFi
 // @Security BasicAuth
 // @Param X-RouterOS-Host header string true "RouterOS host address"

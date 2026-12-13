@@ -630,6 +630,8 @@ export interface AddV2RayClientRequest {
   subscription?: string;
   comment?: string;
   disabled?: boolean;
+  // Chain behind the main VPN: server and subscription are reached through it, never Starlink.
+  viaVpn?: boolean;
 }
 
 export interface V2RayServer {

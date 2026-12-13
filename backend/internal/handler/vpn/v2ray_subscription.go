@@ -45,6 +45,7 @@ const (
 type v2rayMeta struct {
 	SubscriptionURL string            `json:"subscriptionUrl,omitempty"`
 	APISecret       string            `json:"apiSecret,omitempty"`
+	ViaVPN          bool              `json:"viaVpn,omitempty"`
 	Servers         []v2rayMetaServer `json:"servers"`
 	Skipped         int               `json:"skipped,omitempty"`
 	Truncated       int               `json:"truncated,omitempty"`
@@ -102,7 +103,7 @@ func validateSubscriptionURL(raw string) (string, error) {
 // fetchSubscription downloads and parses a subscription. The request leaves
 // through the panel container's own route (the foreign link), so the
 // subscription provider sees that link's address.
-func fetchSubscription(ctx context.Context, subscriptionURL string) (*proxylink.SubscriptionResult, error) {
+func fetchSubscription(ctx context.Context, httpClient *http.Client, subscriptionURL string) (*proxylink.SubscriptionResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, v2raySubscriptionFetchTimeout)
 	defer cancel()
 
@@ -112,7 +113,7 @@ func fetchSubscription(ctx context.Context, subscriptionURL string) (*proxylink.
 	}
 	req.Header.Set("User-Agent", v2raySubscriptionUserAgent)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to download subscription: %w", err)
 	}
@@ -159,7 +160,13 @@ func refreshV2RaySubscription(ctx context.Context, client *routeros.Client, name
 		return nil, false, errors.New("this V2Ray client was not created from a subscription")
 	}
 
-	res, err := fetchSubscription(ctx, meta.SubscriptionURL)
+	httpClient := http.DefaultClient
+	if meta.ViaVPN {
+		if httpClient, err = viaVPNHTTPClient(client); err != nil {
+			return nil, false, fmt.Errorf("failed to route the subscription through the VPN: %w", err)
+		}
+	}
+	res, err := fetchSubscription(ctx, httpClient, meta.SubscriptionURL)
 	if err != nil {
 		return nil, false, err
 	}
@@ -171,6 +178,7 @@ func refreshV2RaySubscription(ctx context.Context, client *routeros.Client, name
 	dir := v2rayVolumeDir(client, name)
 	current, _ := client.GetFileContents(dir+"/"+v2rayConfigFile, 0)
 	next := newV2RayMeta(meta.SubscriptionURL, meta.APISecret, res)
+	next.ViaVPN = meta.ViaVPN
 	if current == string(config) {
 		// Same servers: only record that the refresh happened.
 		if err := writeV2RayMeta(client, dir, next); err != nil {

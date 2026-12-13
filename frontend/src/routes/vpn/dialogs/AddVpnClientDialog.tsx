@@ -72,6 +72,7 @@ interface Draft {
   // V2Ray share link, or subscription URL in subscription mode
   v2rayLink: string;
   v2raySubscription: string;
+  v2rayViaVpn: boolean;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -95,6 +96,7 @@ const EMPTY_DRAFT: Draft = {
   configText: '',
   v2rayLink: '',
   v2raySubscription: '',
+  v2rayViaVpn: false,
 };
 
 const V2RAY_SCHEMES: Record<string, string> = {
@@ -280,6 +282,7 @@ export function AddVpnClientDialog({
             : { link: draft.v2rayLink.trim() }),
           comment: draft.comment.trim() || undefined,
           disabled: draft.disabled,
+          viaVpn: draft.v2rayViaVpn,
         });
       }
     } catch (err) {
@@ -863,9 +866,19 @@ function V2RayFields({
           </Label>
         </FieldRow>
       )}
+      <FieldRow>
+        <Label as="div">
+          <Switch
+            label={t('addClient.v2ray.viaVpn')}
+            checked={draft.v2rayViaVpn}
+            onChange={(e) => set('v2rayViaVpn', e.target.checked)}
+          />
+          <span>{t('addClient.v2ray.viaVpnHint')}</span>
+        </Label>
+      </FieldRow>
       <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 'var(--font-sm)' }}>
         {mode === 'subscription'
-          ? t('addClient.v2ray.subscriptionNote')
+          ? t(draft.v2rayViaVpn ? 'addClient.v2ray.subscriptionNoteViaVpn' : 'addClient.v2ray.subscriptionNote')
           : t('addClient.v2ray.containerNote')}
       </p>
     </>

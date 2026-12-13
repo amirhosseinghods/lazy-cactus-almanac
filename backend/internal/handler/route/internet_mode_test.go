@@ -59,3 +59,13 @@ func TestSitesRulePlace(t *testing.T) {
 		t.Fatalf("VPN sites rule with all-direct on: got %q, want *4", got)
 	}
 }
+
+func TestIsBlackhole(t *testing.T) {
+	stale := map[string]string{"gateway": "", "comment": iranVPNRouteComment + "old-l2tp-client"}
+	if isBlackhole(stale) {
+		t.Fatal("a deleted client's route must not count as the blackhole, or it is never cleaned up")
+	}
+	if !isBlackhole(map[string]string{"comment": iranVPNBlackholeComment}) || !isBlackhole(map[string]string{"blackhole": "true"}) {
+		t.Fatal("the blackhole route was not recognised")
+	}
+}

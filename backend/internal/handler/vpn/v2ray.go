@@ -65,8 +65,9 @@ func v2rayRemoteImage() string {
 }
 
 // v2rayRoutingComment tags the mangle rule that sends a V2Ray container's own
-// traffic (to its proxy server) out the foreign link instead of back into the
-// VPN routes, which may point at that same container.
+// traffic (to its proxy server) out the foreign link, or through the main VPN
+// when chained, instead of back into the VPN routes, which may point at that
+// same container. A chained client must not become to-VPN's own gateway.
 func v2rayRoutingComment(name string) string {
 	return "V2Ray " + name + " outbound via foreign"
 }
@@ -185,6 +186,7 @@ func HandleAddV2RayClient(c echo.Context) error {
 		comment:  strings.TrimSpace(req.Comment),
 		mode:     v2rayModeLink,
 		disabled: req.Disabled != nil && *req.Disabled,
+		viaVPN:   req.ViaVPN,
 		upload:   v2rayImageUpload{sftp: v2raySFTPConfig(c)},
 	}
 	if hasSubscription {
@@ -232,6 +234,7 @@ type v2rayDeployment struct {
 	// subscription otherwise.
 	links    *proxylink.SubscriptionResult
 	disabled bool
+	viaVPN   bool
 }
 
 // createV2RayClient provisions everything a V2Ray client needs and rolls back
@@ -249,9 +252,17 @@ func createV2RayClient(client *routeros.Client, task *v2rayTask, d v2rayDeployme
 	// Everything that can fail slowly or for lack of space happens before
 	// the router's configuration is touched.
 	var meta *v2rayMeta
+	var err error
 	if d.mode == v2rayModeSubscription {
 		task.set("fetching_subscription", "downloading the subscription")
-		res, err := fetchSubscription(context.Background(), d.subscriptionURL)
+		httpClient := http.DefaultClient
+		if d.viaVPN {
+			if httpClient, err = viaVPNHTTPClient(client); err != nil {
+				fail("failed to route the subscription through the VPN", err)
+				return
+			}
+		}
+		res, err := fetchSubscription(context.Background(), httpClient, d.subscriptionURL)
 		if err != nil {
 			fail("failed to load the subscription", err)
 			return
@@ -266,6 +277,7 @@ func createV2RayClient(client *routeros.Client, task *v2rayTask, d v2rayDeployme
 	} else {
 		meta = newV2RayMeta("", "", d.links)
 	}
+	meta.ViaVPN = d.viaVPN
 	config, err := proxylink.GatewayConfig(d.links.Links, proxylink.GatewayOptions{ClashAPISecret: meta.APISecret})
 	if err != nil {
 		fail("failed to build sing-box configuration", err)
@@ -307,12 +319,22 @@ func createV2RayClient(client *routeros.Client, task *v2rayTask, d v2rayDeployme
 		return
 	}
 
+	// A chained client's rule goes ahead of every list, so no list can send
+	// its traffic out Starlink or back into itself.
+	placeBefore := ""
+	if d.viaVPN {
+		if placeBefore, err = firstRoutingMark(client); err != nil {
+			fail("failed to read routing rules", err)
+			return
+		}
+	}
 	ruleID, err := client.AddMangleRule(routeros.MangleRuleConfig{
+		PlaceBefore:    placeBefore,
 		Chain:          "prerouting",
 		Action:         "mark-routing",
 		SrcAddr:        ip,
 		DstAddressList: "!LOCAL-IP",
-		NewRoutingMark: "to-Foreign",
+		NewRoutingMark: v2rayOutboundMark(d.viaVPN),
 		Comment:        v2rayRoutingComment(d.name),
 	})
 	if err != nil {
@@ -320,6 +342,13 @@ func createV2RayClient(client *routeros.Client, task *v2rayTask, d v2rayDeployme
 		return
 	}
 	undo = append(undo, func() { _ = client.RemoveMangleRule(ruleID) })
+	if d.viaVPN {
+		undo = append(undo, func() { _ = removeV2RayRules(client, d.name) })
+		if err := allowV2RayIranOut(client, d.name, ip); err != nil {
+			fail("failed to add firewall rule", err)
+			return
+		}
+	}
 
 	task.set("writing_config", "writing sing-box configuration")
 	volumeDir, err := plugin.PrepareVolumeDir(client, d.name, "")
@@ -592,10 +621,8 @@ func HandleDeleteV2RayClient(c echo.Context) error {
 	if _, err := plugin.RemoveVolumeDir(client, name); err != nil {
 		c.Logger().Errorf("Failed to remove configuration directory of %s: %v", name, err)
 	}
-	if id, err := client.GetMangleRuleIDByComment(v2rayRoutingComment(name)); err == nil {
-		if err := client.RemoveMangleRule(id); err != nil {
-			c.Logger().Errorf("Failed to remove routing rule of %s: %v", name, err)
-		}
+	if err := removeV2RayRules(client, name); err != nil {
+		c.Logger().Errorf("Failed to remove routing rules of %s: %v", name, err)
 	}
 	if info.Interface != "" {
 		if err := client.RemoveVethInterface(info.Interface); err != nil {

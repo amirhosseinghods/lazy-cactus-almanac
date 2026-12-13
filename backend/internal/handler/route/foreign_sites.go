@@ -43,6 +43,9 @@ const (
 	// foreignDNSForwarder is the forwarder the base config sends foreign-link lookups to.
 	foreignDNSForwarder = "Foreign"
 	fallbackDNSServer   = "1.1.1.1"
+	// The base config routes the VPN forwarder's server through the VPN.
+	vpnDNSForwarder      = "VPN"
+	vpnFallbackDNSServer = "1.0.0.1"
 
 	vpnSitesList        = "Manual-VPN-Sites"
 	vpnSitesRuleComment = "Manual-Sites-via-VPN"
@@ -235,9 +238,14 @@ func listWildcardRules(client *routeros.Client, r siteRoute) ([]ForeignSiteRespo
 }
 
 func addWildcardRule(client *routeros.Client, r siteRoute, pattern string) error {
-	forwardTo := fallbackDNSServer
-	if fwds, err := client.FindDNSForwarders(routeros.DNSForwarderFilter{Name: foreignDNSForwarder}); err == nil && len(fwds) > 0 {
-		forwardTo = foreignDNSForwarder
+	// Names of sites held to the VPN are asked through the VPN too, so the
+	// lookup never leaves out Starlink.
+	forwarder, forwardTo := foreignDNSForwarder, fallbackDNSServer
+	if r.name == routeVPN {
+		forwarder, forwardTo = vpnDNSForwarder, vpnFallbackDNSServer
+	}
+	if fwds, err := client.FindDNSForwarders(routeros.DNSForwarderFilter{Name: forwarder}); err == nil && len(fwds) > 0 {
+		forwardTo = forwarder
 	}
 	_, err := client.Add("/ip/dns/static",
 		"=type=FWD",
