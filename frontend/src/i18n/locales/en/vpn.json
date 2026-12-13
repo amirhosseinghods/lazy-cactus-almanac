@@ -586,8 +586,8 @@
     "readdForVpn": "Remove it and add it again to send it through the VPN.",
     "vpns": {
       "title": "VPNs for Iranian sites",
-      "description": "Iranian sites use the first ticked VPN that is up, in the order shown. If none is up, they stay blocked.",
-      "noneTicked": "Nothing ticked: Iranian sites use the main VPN gateway. Tick VPNs to choose which ones they may use.",
+      "description": "Iranian sites (any site whose server is in Iran) go only through the ticked VPNs, in this order, in the Everything-through-the-VPN and Foreign-sites-without-VPN modes and for devices with their own route. If none works, they stay blocked. Sites on your hand-added list always go through the main VPN.",
+      "noneTicked": "Nothing ticked: Iranian sites go through the main VPN. Tick VPNs to choose.",
       "order": "Choice {{n}}",
       "inUse": "In use",
       "down": "Down",

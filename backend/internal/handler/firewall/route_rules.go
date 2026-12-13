@@ -22,7 +22,10 @@ const (
 	// IranSitesSuffix ends the comment of the rule that, next to a mode or
 	// device rule, sends Iranian IPs the way chosen for Iranian sites.
 	IranSitesSuffix = " (Iranian sites)"
-	manglePath      = "/ip/firewall/mangle"
+	// HandAddedVPNList holds the user's own Iranian sites, which always go
+	// through the main VPN whatever is ticked for other Iranian sites.
+	HandAddedVPNList = "Manual-VPN-Sites"
+	manglePath       = "/ip/firewall/mangle"
 )
 
 // IranSitesOut are the only ways Iranian IPs may leave: VPN tunnels and the
@@ -44,8 +47,9 @@ func IranSitesMark(client *routeros.Client) string {
 }
 
 // AddRouteRules sends traffic matching match to mark, except its Iranian IPs,
-// which a rule just ahead sends the way chosen for Iranian sites. Both go
-// before the rule with ID before ("" adds them at the end).
+// which a rule just ahead sends the way chosen for Iranian sites, and the
+// user's own Iranian sites, which a rule ahead of that keeps on the main VPN.
+// All go before the rule with ID before ("" adds them at the end).
 func AddRouteRules(client *routeros.Client, comment string, match []string, mark, before string) error {
 	rule := func(comment, mark, before string, extra ...string) []string {
 		args := append([]string{"=chain=prerouting", "=action=mark-routing", "=new-routing-mark=" + mark,
@@ -59,7 +63,12 @@ func AddRouteRules(client *routeros.Client, comment string, match []string, mark
 	if err != nil {
 		return err
 	}
-	_, err = client.Add(manglePath, rule(comment+IranSitesSuffix, IranSitesMark(client), id, "=dst-address-list="+DomesticAddressList)...)
+	iranID, err := client.Add(manglePath, rule(comment+IranSitesSuffix, IranSitesMark(client), id, "=dst-address-list="+DomesticAddressList)...)
+	if err != nil {
+		return err
+	}
+	// The user's own Iranian sites come first, so they keep the main VPN.
+	_, err = client.Add(manglePath, rule(comment+IranSitesSuffix, "to-VPN", iranID, "=dst-address-list="+HandAddedVPNList)...)
 	return err
 }
 

@@ -47,7 +47,7 @@ const (
 	vpnDNSForwarder      = "VPN"
 	vpnFallbackDNSServer = "1.0.0.1"
 
-	vpnSitesList        = "Manual-VPN-Sites"
+	vpnSitesList        = firewall.HandAddedVPNList
 	vpnSitesRuleComment = "Manual-Sites-via-VPN"
 
 	routeStarlink = "starlink"
@@ -278,15 +278,11 @@ func ensureSitesRule(client *routeros.Client, r siteRoute) error {
 	if exists {
 		return nil
 	}
-	mark := r.mark
-	if r.name == routeVPN {
-		mark = vpnSitesMark(client)
-	}
 	_, err = client.AddMangleRule(routeros.MangleRuleConfig{
 		Chain:          "prerouting",
 		Action:         "mark-routing",
 		DstAddressList: r.list,
-		NewRoutingMark: mark,
+		NewRoutingMark: r.mark,
 		PlaceBefore:    placeBefore,
 		Comment:        r.comment,
 	})

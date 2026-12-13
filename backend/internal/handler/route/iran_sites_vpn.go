@@ -16,12 +16,14 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-// Iranian sites can be held to VPN clients the user ticks, tried in the
-// order given: each gets a default route in their own table, the first
-// ticked at distance 1, the next at 2 and so on, so RouterOS moves to the
-// next one when a tunnel drops or is deleted. A blackhole behind them
-// keeps the sites blocked when none is up. With nothing ticked, the sites
-// follow the main VPN gateway (to-VPN) as before.
+// Iranian sites (Iranian IPs, in the vpn and direct modes and device routes)
+// can be held to VPN clients the user ticks, tried in the order given: each
+// gets a default route in their own table, the first ticked at distance 1,
+// the next at 2 and so on, so RouterOS moves to the next one when a tunnel
+// drops or is deleted. A blackhole behind them keeps the sites blocked when
+// none is up. With nothing ticked, they follow the main VPN (to-VPN).
+// The hand-added sites list always goes through the main VPN, so the user's
+// own sites keep opening whatever is ticked.
 const (
 	iranVPNTable            = firewall.IranVPNTable
 	iranVPNRouteComment     = "Iranian sites via VPN: "
@@ -61,12 +63,9 @@ func routeGateway(r map[string]string) string {
 	return strings.TrimPrefix(r["gateway"], "%")
 }
 
-// vpnSitesMark is the routing table the VPN sites rule should point at.
-func vpnSitesMark(client *routeros.Client) string { return firewall.IranSitesMark(client) }
-
 // HandleListIranSiteVPNs lists the VPN clients Iranian sites may use
 // @Summary List VPNs for Iranian Sites
-// @Description Every VPN client, with whether hand-added Iranian sites may use it and in which order.
+// @Description Every VPN client, with whether Iranian sites (Iranian IPs) may use it and in which order.
 // @Tags Route
 // @Security BasicAuth
 // @Param X-RouterOS-Host header string true "RouterOS host address"
@@ -205,13 +204,16 @@ func applyIranSiteVPNs(client *routeros.Client, names, gateways []string) error 
 	if len(gateways) > 0 {
 		mark = iranVPNTable
 	}
+	// Older versions pointed the hand-added list here too; send it back to the main VPN.
 	rules, err := client.GetAll("/ip/firewall/mangle", "?=comment="+vpnSitesRuleComment)
 	if err != nil {
 		return err
 	}
 	for _, r := range rules {
-		if _, err := client.Set("/ip/firewall/mangle", "=.id="+r[".id"], "=new-routing-mark="+mark); err != nil {
-			return err
+		if r["new-routing-mark"] != "to-VPN" {
+			if _, err := client.Set("/ip/firewall/mangle", "=.id="+r[".id"], "=new-routing-mark=to-VPN"); err != nil {
+				return err
+			}
 		}
 	}
 	return firewall.SetIranSitesMark(client, mark)
