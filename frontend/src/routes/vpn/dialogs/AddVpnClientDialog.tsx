@@ -878,7 +878,11 @@ function V2RayFields({
       </FieldRow>
       <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: 'var(--font-sm)' }}>
         {mode === 'subscription'
-          ? t(draft.v2rayViaVpn ? 'addClient.v2ray.subscriptionNoteViaVpn' : 'addClient.v2ray.subscriptionNote')
+          ? t(
+              draft.v2rayViaVpn
+                ? 'addClient.v2ray.subscriptionNoteViaVpn'
+                : 'addClient.v2ray.subscriptionNote',
+            )
           : t('addClient.v2ray.containerNote')}
       </p>
     </>
